@@ -12,7 +12,9 @@ clc; clear
 % - col 3: cue direction
 % - col 4: target location
 % - col 5: distractor location
-% - col 6: block/run number
+% - col 6: NaNs (HPL right)
+% - col 7: NaNs (HPL left)
+% - col 8: block/run number
 
 %% filename and info
 
@@ -185,12 +187,12 @@ distLocs = distLocs(:);
 end % end of ii
 
 %% Neutral - No distractor
-% attn = 0
+% attn = 2
 % dist = 0
 % 48 trials: 24 left; 24 right
 % target - 6 per location (per side)
 
-attnCond = 0;
+attnCond = 2;
 distCond = 0;
 distLoc = 0;
 targRep = 6;
@@ -215,13 +217,13 @@ end % end of ii
 
 
 %% Neutral - Distractor Inside
-% attn = 0
+% attn = 2
 % dist = 1 (inside)
 % 24 trials: 12 left; 12 right
 % target - 3 per location (per side)
 % dist - 3 per location (per side)
 
-attnCond = 0;
+attnCond = 2;
 distCond = 1;
 targRep = 3;
 
@@ -251,13 +253,13 @@ end % end of rr
 end % end of ii
 
 %% Neutral - Distractor Outside
-% attn = 0
+% attn = 2
 % dist = 2 (outside)
 % 24 trials: 12 left; 12 right
 % target - 3 per location (per side)
 % dist - 3 per location (per side)
 
-attnCond = 0;
+attnCond = 2;
 distCond = 2;
 targRep = 3;
 
@@ -284,18 +286,76 @@ dLocs = distLocs(randperm(numel(distLocs)));
 end % end of rr
 end % end of ii
 
+
 %% Last Minute & Saving
 
 fprintf('Total trials: %d\n', size(p.conditions,1));
 
 n_trials = size(p.conditions, 1);
 
-% this randomizes the trial conditions
+% randomize all trials first
 p.rnd_idx = randperm(n_trials);
 p.conditions = p.conditions(p.rnd_idx, :);
 
-block_num = [1 2 9 10 11 12]';
+% split into baseline and test by subcondition
+% baseline = blocks 1 & 2 (128 trials = 1/3)
+% test = blocks 9-12 (256 trials = 2/3)
+baseline_size = 128;
+test_size = 256;
 block_size = 64;
-p.conditions = [p.conditions, repelem(block_num,block_size)]; % block number
+
+% get unique subconditions (col 1 = attn, col 2 = dist)
+subconds = unique(p.conditions(:,1:2), 'rows');
+
+baseline_idx = [];
+test_idx = [];
+
+for sc = 1:size(subconds,1)
+    % find all trials in this subcondition
+    match = find(p.conditions(:,1) == subconds(sc,1) & ...
+                 p.conditions(:,2) == subconds(sc,2));
+    
+    % randomly shuffle within subcondition
+    match = match(randperm(numel(match)));
+    
+    % split 1/3 to baseline, 2/3 to test
+    n_base = round(numel(match) / 3);
+    baseline_idx = [baseline_idx; match(1:n_base)];
+    test_idx     = [test_idx;     match(n_base+1:end)];
+end
+
+% shuffle within each phase
+baseline_idx = baseline_idx(randperm(numel(baseline_idx)));
+test_idx     = test_idx(randperm(numel(test_idx)));
+
+% assign block numbers
+block_nums = nan(n_trials, 1);
+baseline_blocks = [1 2];
+test_blocks     = [9 10 11 12];
+
+for bb = 1:numel(baseline_blocks)
+    rows = baseline_idx((bb-1)*block_size+1 : bb*block_size);
+    block_nums(rows) = baseline_blocks(bb);
+end
+
+for bb = 1:numel(test_blocks)
+    rows = test_idx((bb-1)*block_size+1 : bb*block_size);
+    block_nums(rows) = test_blocks(bb);
+end
+
+% reorder trials so block numbers are sequential
+[~, sort_idx] = sort(block_nums);
+p.conditions = p.conditions(sort_idx, :);
+block_nums = block_nums(sort_idx);
+
+p.conditions = [p.conditions, repmat(p.right_high, n_trials, 1), repmat(p.left_high, n_trials, 1), block_nums];
 
 save(p.fn_matrix, 'p');
+
+
+
+
+
+
+
+

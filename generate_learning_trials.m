@@ -67,6 +67,7 @@ p.fn_matrix = fullfile(p.subDir, sprintf( ...
     'LearningTrialMatrix_s%s_t%d_%s.mat', p.subjID, p.targetType, p.date));
 
 %% set up
+
 p.conditions = [];
 
 num_Cue = 2;
@@ -74,9 +75,33 @@ num_Cue = 2;
 right_locs = [1 2 7 8];
 left_locs = [3 4 5 6];
 
-% randomly select HPL for each side
-p.right_high = right_locs(randi(numel(right_locs))); % select a number 1 through length of right_locs (position of value in right_cue_loc)
-p.left_high = left_locs(randi(numel(left_locs)));
+% HPLs must be exactly across from each other
+% each row is a pair (right side; left side)
+HPL_pairs = [
+    1 5
+    2 6
+    7 3
+    8 4];
+
+% pick HPL pair based on SubjID (cycling through pairs equally)
+subjNum = str2double(p.subjID);
+numPairs = size(HPL_pairs, 1);
+pairIdx = mod(subjNum - 1, numPairs) + 1;  % gives 1,2,3,4,1,2,3,4,...
+pair = HPL_pairs(pairIdx, :);
+
+% assign right vs left based on your side definitions
+if ismember(pair(1), right_locs) && ismember(pair(2), left_locs)
+    p.right_high = pair(1);
+    p.left_high  = pair(2);
+
+elseif ismember(pair(2), right_locs) && ismember(pair(1), left_locs)
+    p.right_high = pair(2);
+    p.left_high  = pair(1);
+
+else
+    error('HPL pair [%d %d] is not a valid right/left across pair given right_locs/left_locs.', pair(1), pair(2));
+end
+
 
 %% Cued - No distractor 
 % attn = 1
@@ -129,12 +154,11 @@ for ii = 1:num_Cue
         highLoc = p.left_high;
     end
 lowLocs = setdiff(targetLocs, highLoc);
-
-    n_trials = targRep*numel(targetLocs);
-
+nLocs   = numel(targetLocs);
+n_trials = targRep*numel(targetLocs);
 
   tLocs = NaN(n_trials,1);
-    dLocs = NaN(n_trials,1);
+  dLocs = NaN(n_trials,1);
 
     row = 1;
 
@@ -142,12 +166,17 @@ lowLocs = setdiff(targetLocs, highLoc);
         tLocs(row:row+targRep-1) = lowLocs(kk);  
         dLocs(row:row+targRep-1) = highLoc;   
         row = row + targRep;
-    end
+    end % end of kk
 
-    distOrder = repmat(lowLocs, lowRep, 1);   
-    tLocs(row:row+numel(distOrder)-1) = highLoc; 
-    dLocs(row:row+numel(distOrder)-1) = distOrder;
-    row = row + numel(distOrder);
+    % Distractor at each lowLoc (3 trials each, 9 total):
+    % target cycles equally across other 3 locations (HPL + 2 other lowLocs), 1 each
+    for ll = 1:numel(lowLocs)
+        dLoc = lowLocs(ll);
+        validTargets = setdiff(targetLocs, dLoc);  % HPL + 2 other lowLocs
+        tLocs(row:row+lowRep-1) = validTargets;    % 1 trial each, exactly lowRep=3
+        dLocs(row:row+lowRep-1) = dLoc;
+        row = row + lowRep;
+    end % end of ll
 
     p.conditions = [p.conditions; repmat(attnCond,n_trials,1), repmat(distCond,n_trials,1),... % conditions
         repmat(ii,n_trials,1),... % cue side
@@ -217,12 +246,12 @@ dLocs = NaN(n_trials, 1);
 end % end of ii
 
 %% Neutral - No distractor 
-% attn = 0
+% attn = 2
 % dist = 0
 % 48 trials: 24 left; 24 right
 % 6 per location
 
-attnCond = 0;
+attnCond = 2;
 distCond = 0;
 distLoc = 0;
 targRep = 6;
@@ -246,13 +275,13 @@ for ii = 1:num_Cue
 end % end of ii
 
 %% Neutral - Distractor Inside 
-% attn = 0
+% attn = 2
 % dist = 1 (inside)
 % 24 trials: 12 left; 12 right
 % target - 3 per location (per side)
 % dist - 1 & 9
 
-attnCond = 0;
+attnCond = 2;
 distCond = 1;
 targRep = 3;
 lowRep = 1;
@@ -295,13 +324,13 @@ n_trials = targRep*numel(targetLocs);
 end % end of ii
 
 %% Neutral - Distractor Outside 
-% attn = 0
+% attn = 2
 % dist = 2 (outside)
 % 24 trials: 12 left; 12 right
 % target - 3 per location (per side)
 % dist - 1 & 9
 
-attnCond = 0;
+attnCond = 2;
 distCond = 2;
 targRep = 3;
 lowRep = 1;
@@ -355,18 +384,78 @@ end % end of ii
 
 %% Last Minute & Saving
 
+% fprintf('Total trials: %d\n', size(p.conditions,1));
+% 
+% n_trials = size(p.conditions, 1);
+% 
+% % this randomizes the trial conditions
+% p.rnd_idx = randperm(n_trials);
+% p.conditions = p.conditions(p.rnd_idx, :);
+% 
+% num_Blocks = [3 4 5 6 7 8]';
+% block_size = 64;
+% p.conditions = [p.conditions, repmat(p.right_high, n_trials, 1), repmat(p.left_high,  n_trials, 1),... % HPLs
+%     repelem(num_Blocks,block_size)]; % block number
+% 
+% save(p.fn_matrix, 'p');
+
+
+%% Last Minute & Saving
+
 fprintf('Total trials: %d\n', size(p.conditions,1));
 
 n_trials = size(p.conditions, 1);
+num_Blocks = [3 4 5 6 7 8]';
+block_size = 64;
 
-% this randomizes the trial conditions
+% randomize all trials first
 p.rnd_idx = randperm(n_trials);
 p.conditions = p.conditions(p.rnd_idx, :);
 
-num_Blocks = [3 4 5 6 7 8]';
-block_size = 64;
-p.conditions = [p.conditions, repmat(p.right_high, n_trials, 1), repmat(p.left_high,  n_trials, 1),... % HPLs
-    repelem(num_Blocks,block_size)]; % block number
+% split by subcondition so each block has equal proportions
+subconds = unique(p.conditions(:,1:2), 'rows');
+numBlocks = numel(num_Blocks);
+
+block_idx = cell(numBlocks, 1);
+for bb = 1:numBlocks
+    block_idx{bb} = [];
+end
+
+for sc = 1:size(subconds,1)
+    % find all trials in this subcondition
+    match = find(p.conditions(:,1) == subconds(sc,1) & ...
+                 p.conditions(:,2) == subconds(sc,2));
+    
+    % randomly shuffle within subcondition
+    match = match(randperm(numel(match)));
+    
+    % split evenly across blocks
+    n_per_block = numel(match) / numBlocks;
+    assert(mod(numel(match), numBlocks) == 0, ...
+        'Subcondition %d-%d trial count not divisible by number of blocks', ...
+        subconds(sc,1), subconds(sc,2));
+    
+    for bb = 1:numBlocks
+        block_idx{bb} = [block_idx{bb}; match((bb-1)*n_per_block+1 : bb*n_per_block)];
+    end
+end
+
+% shuffle within each block
+for bb = 1:numBlocks
+    block_idx{bb} = block_idx{bb}(randperm(numel(block_idx{bb})));
+end
+
+% assign block numbers and reorder trials sequentially
+block_nums = nan(n_trials, 1);
+for bb = 1:numBlocks
+    block_nums(block_idx{bb}) = num_Blocks(bb);
+end
+
+[~, sort_idx] = sort(block_nums);
+p.conditions = p.conditions(sort_idx, :);
+block_nums   = block_nums(sort_idx);
+
+p.conditions = [p.conditions, repmat(p.right_high, n_trials, 1), repmat(p.left_high, n_trials, 1), block_nums];
 
 save(p.fn_matrix, 'p');
 
